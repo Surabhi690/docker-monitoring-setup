@@ -1,0 +1,112 @@
+services:
+  # -------------------------------
+  # 1️⃣ Example Application Containers
+  # -------------------------------
+  nginx:
+    image: nginx
+    container_name: nginx-app
+    ports:
+      - "8081:80"
+    networks:
+      - monitoring
+
+  redis:
+    image: redis
+    container_name: redis-db
+    ports:
+      - "6379:6379"
+    networks:
+      - monitoring
+
+  mysql:
+    image: mysql:5.7
+    container_name: mysql-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    networks:
+      - monitoring
+
+  # -------------------------------
+  # 2️⃣ Metrics Exporters
+  # -------------------------------
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    ports:
+      - "8082:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - monitoring
+
+  redis-exporter:
+    image: oliver006/redis_exporter
+    container_name: redis-exporter
+    ports:
+      - "9121:9121"
+    networks:
+      - monitoring
+
+  mysql-exporter:
+    image: prom/mysqld-exporter
+    container_name: mysql-exporter
+    environment:
+      - DATA_SOURCE_NAME=root:root@tcp(mysql-db:3306)/testdb
+    ports:
+      - "9104:9104"
+    depends_on:
+      - mysql
+    restart: always
+    networks:
+      - monitoring
+
+
+  # -------------------------------
+  # 3️⃣ Prometheus
+  # -------------------------------
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - cadvisor
+      - redis-exporter
+      - mysql-exporter
+    networks:
+      - monitoring
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+      - "--web.enable-admin-api"
+
+  # -------------------------------
+  # 4️⃣ Grafana
+  # -------------------------------
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring
+
+# -------------------------------
+# Shared Docker Network
+# -------------------------------
+networks:
+  monitoring:
+    driver: bridge
+
